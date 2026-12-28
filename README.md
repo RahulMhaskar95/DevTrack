@@ -1,1 +1,85 @@
-# DevTrack
+<div align="center">
+
+# ⏱️ DevTrack
+
+**Offline screen time, file and Java progress tracker for Windows**
+
+![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)
+![Platform](https://img.shields.io/badge/Platform-Windows-0078D6)
+![Dependencies](https://img.shields.io/badge/Dependencies-none-ff8a3d)
+![Data](https://img.shields.io/badge/Data-100%25%20local-2ea44f)
+
+*See where your coding hours go, without sending them anywhere.*
+
+</div>
+
+---
+
+## ✨ Features
+
+| | |
+|---|---|
+| 🖥️ **App usage** | Time spent in the active window, paused when you're idle |
+| 📄 **File tracking** | File names from window titles, with the app used |
+| 🧠 **IDE insights** | Project names from IntelliJ IDEA, Eclipse, VS Code and more |
+| ☕ **Java progress** | Daily goal, streak, 14-day heatmap and weekly comparison |
+| 🧩 **Topic spotting** | Collections, streams, Spring, testing and other topics in saved `.java` files |
+| 📝 **Learning journal** | A short note on what you learned each day |
+| 📤 **CSV export** | Your usage history, ready for a spreadsheet |
+
+## 🚀 Quick start
+
+1. Install [Python 3.11+](https://www.python.org/downloads/) and tick **Add Python to PATH**.
+2. Get the code:
+   ```bat
+   git clone https://github.com/RahulMhaskar95/DevTrack.git
+   cd DevTrack
+   start.bat
+   ```
+3. The dashboard opens at `http://127.0.0.1:8765`.
+
+No `pip install` needed.
+
+## ⚙️ Settings
+
+Change these from **Settings** on the dashboard.
+
+| Setting | Default |
+|---|---|
+| Project folders | `~/IdeaProjects`, `~/eclipse-workspace`, `~/git` |
+| Daily Java goal | 30 minutes |
+| Pause after idle | 5 minutes |
+| Start with Windows | Off |
+
+## 🔍 How it works
+
+```mermaid
+flowchart LR
+    A[Active window] -->|every 2 s| D[(SQLite on your PC)]
+    B[Project folders] -->|about every 30 s| D
+    D --> C[Local dashboard]
+```
+
+## 🔒 Privacy
+
+DevTrack makes no internet calls, and its dashboard is reachable only from your own PC. Window titles and notes can be private, so `.gitignore` keeps your database, settings, logs and exports out of Git.
+
+## ⚠️ Limitations
+
+- A file appears only if the app shows its name in the window title.
+- Saves are detected only in your project folders, while DevTrack runs or at its next start.
+- Line counts include pasted and pulled code.
+- Topic spotting is simple pattern matching. It shows exposure, not skill.
+
+## 🗺️ Roadmap
+
+- [ ] Git commit tracking
+- [ ] Hourly activity chart
+
+---
+
+<div align="center">
+
+Built by [Rahul Mhaskar](https://github.com/RahulMhaskar95), inspired by [StreakForge](https://github.com/RahulMhaskar95/Streakforge) 🔥
+
+</div>
