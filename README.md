@@ -24,6 +24,7 @@
 | 🧠 **IDE insights** | Project names from IntelliJ IDEA, Eclipse, VS Code and more |
 | ☕ **Java progress** | Daily goal, streak, 14-day heatmap and weekly comparison |
 | 🧩 **Topic spotting** | Collections, streams, Spring, testing and other topics in saved `.java` files |
+| 🔀 **Git commits** | Recent commit history from local repositories in watched folders |
 | 📝 **Learning journal** | A short note on what you learned each day |
 | 📤 **CSV export** | Your usage history, ready for a spreadsheet |
 
@@ -57,23 +58,24 @@ Change these from **Settings** on the dashboard.
 flowchart LR
     A[Active window] -->|every 2 s| D[(SQLite on your PC)]
     B[Project folders] -->|about every 30 s| D
+    G[Local Git history] -->|about every 30 s| D
     D --> C[Local dashboard]
 ```
 
 ## 🔒 Privacy
 
-DevTrack makes no internet calls, and its dashboard is reachable only from your own PC. Window titles and notes can be private, so `.gitignore` keeps your database, settings, logs and exports out of Git.
+DevTrack makes no internet calls, and its dashboard is reachable only from your own PC. Git history, window titles and notes can be private, so `.gitignore` keeps your database, settings, logs and exports out of Git.
 
 ## ⚠️ Limitations
 
 - A file appears only if the app shows its name in the window title.
+- Git commits are read from local repositories inside watched folders and shown for the selected date range (up to 30 days).
 - Saves are detected only in your project folders, while DevTrack runs or at its next start.
 - Line counts include pasted and pulled code.
 - Topic spotting is simple pattern matching. It shows exposure, not skill.
 
 ## 🗺️ Roadmap
 
-- [ ] Git commit tracking
 - [ ] Hourly activity chart
 
 ---

@@ -1,5 +1,5 @@
 """DevTrack: offline app, file and Java progress tracker for Windows. Standard library only."""
-import ctypes, csv, html, io, json, os, re, secrets, sqlite3, sys, threading, time, traceback, webbrowser
+import ctypes, csv, html, io, json, os, re, secrets, sqlite3, subprocess, sys, threading, time, traceback, webbrowser
 from ctypes import wintypes as W
 from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -51,6 +51,7 @@ q("CREATE TABLE IF NOT EXISTS files(path PRIMARY KEY, mtime, lines)")
 q("CREATE TABLE IF NOT EXISTS folders(path PRIMARY KEY)")
 q("CREATE TABLE IF NOT EXISTS topics(day,path,topic, PRIMARY KEY(day,path,topic))")
 q("CREATE TABLE IF NOT EXISTS notes(day PRIMARY KEY, text)")
+q("CREATE TABLE IF NOT EXISTS commits(hash PRIMARY KEY, day, repo, subject)")
 
 def parse(app, title):
     """Return (project, file) from a window title."""
@@ -119,8 +120,9 @@ TOPICS = {
     "Spring": r"@(RestController|Service|Autowired|SpringBootApplication|Repository)\b",
     "Database": r"@Entity\b|\b(JdbcTemplate|PreparedStatement|JpaRepository)\b", "Testing": r"@(Test|ParameterizedTest)\b"}
 
-def snapshot(folder):
+def snapshot(folder, repositories):
     for root, dirs, files in os.walk(folder):
+        if ".git" in dirs or ".git" in files: repositories.add(root)
         dirs[:] = [d for d in dirs if d not in SKIP]
         for n in files:
             if re.search(rf"\.(?:{EXT})$", n, re.I):
@@ -130,12 +132,13 @@ def snapshot(folder):
                 if s.st_size < 1_000_000: yield p, s.st_mtime
 
 def scan():
+    repositories = set()
     for folder in list(conf["watch_folders"]):
         base = os.path.abspath(os.path.expanduser(folder))
         if not os.path.isdir(base): continue
         first = not q("SELECT 1 FROM folders WHERE path=?", (base,))
         known = {p: (m, n) for p, m, n in q("SELECT * FROM files")}
-        for p, m in snapshot(base):
+        for p, m in snapshot(base, repositories):
             old = known.get(p)
             if old and old[0] == m: continue
             try:
@@ -151,6 +154,19 @@ def scan():
                         if re.search(rx, text): q("INSERT OR IGNORE INTO topics VALUES(?,?,?)", (day, p, topic))
             q("INSERT OR REPLACE INTO files VALUES(?,?,?)", (p, m, n))
         q("INSERT OR IGNORE INTO folders VALUES(?)", (base,))
+    for repo in sorted(repositories):
+        result = subprocess.run(
+            ["git", "-C", repo, "log", "--all", "--since=30 days ago",
+             "--format=%H%x1f%cs%x1f%s"],
+            check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8", errors="replace")
+        rows = []
+        for line in result.stdout.splitlines():
+            commit, day, subject = line.split("\x1f", 2)
+            rows.append((commit, day, os.path.basename(repo), subject))
+        if rows:
+            with sqlite3.connect(DB, timeout=10) as c:
+                c.executemany("INSERT OR IGNORE INTO commits VALUES(?,?,?,?)", rows)
 
 def watch():
     while True:
@@ -202,6 +218,9 @@ def page(days):
         heat += f"<b class='l{level}' title='{day}: {fmt(s)} Java'>{day.day}</b>"
     edits = q("SELECT path, SUM(saves), SUM(lines) FROM edits WHERE day>=? GROUP BY path ORDER BY 2 DESC LIMIT 20", (since,))
     saved = "".join(f"<tr><td title='{html.escape(p)}'>{html.escape(os.path.basename(p))}</td><td>{s} saves, {n:+} lines</td></tr>" for p, s, n in edits)
+    commit_count = q("SELECT COUNT(*) FROM commits WHERE day>=?", (since,))[0][0]
+    commit_rows = q("SELECT day, repo, subject FROM commits WHERE day>=? ORDER BY day DESC, rowid DESC LIMIT 15", (since,))
+    commit_html = "".join(f"<tr><td>{html.escape(d)} · {html.escape(r)}</td><td>{html.escape(s)}</td></tr>" for d, r, s in commit_rows)
     jt = sum(v for k, v in java.items() if k >= since)
     nav = " ".join(f"<a href='/?days={n}'>{t}</a>" for n, t in ((1, "Today"), (7, "7 days"), (30, "30 days")))
     return f"""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><title>DevTrack</title>
@@ -214,6 +233,7 @@ textarea{{width:100%;box-sizing:border-box}}textarea,input,button{{background:#0
 <p>{html.escape(warning)}</p>{button("/pause", "Resume tracking" if conf["paused"] else "Pause tracking")}<p>{"Tracking is paused." if conf["paused"] else ""}</p><nav>{nav}<a href=/export.csv>Export CSV</a></nav><h1>{fmt(jt)} of Java</h1>
 <p>{fmt(total)} total screen time. Java streak: {streak} days (goal {conf["java_goal_minutes"]} min a day).</p><div class=heat>{heat}</div>
 {table("Apps", top("app"))}{table("Projects", top("project"))}{table("Files", q("SELECT file||'  in '||app, SUM(secs) s FROM usage WHERE day>=? AND file!='' GROUP BY file,app ORDER BY s DESC LIMIT 25",(since,)))}
+<section><h2>Git commits</h2><p>{commit_count} local commits in this period.</p><table>{commit_html or '<tr><td>No recent commits found in watched folders</td></tr>'}</table></section>
 <section><h2>Files saved in watched folders</h2><table>{saved or '<tr><td>No saves seen yet</td></tr>'}</table></section>{extras(since, java)}
 <script>let dirty=0;addEventListener('input',()=>dirty=1);setInterval(()=>dirty||document.querySelector('details[open]')||location.reload(),30000)</script>"""
 
