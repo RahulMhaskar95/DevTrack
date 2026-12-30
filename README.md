@@ -20,6 +20,7 @@
 | | |
 |---|---|
 | 🖥️ **App usage** | Time spent in the active window, paused when you're idle |
+| 📊 **Hourly activity** | Screen time by local hour for today, the last 7 days or 30 days |
 | 📄 **File tracking** | File names from window titles, with the app used |
 | 🧠 **IDE insights** | Project names from IntelliJ IDEA, Eclipse, VS Code and more |
 | ☕ **Java progress** | Daily goal, streak, 14-day heatmap and weekly comparison |
@@ -70,13 +71,10 @@ DevTrack makes no internet calls, and its dashboard is reachable only from your 
 
 - A file appears only if the app shows its name in the window title.
 - Git commits are read from local repositories inside watched folders and shown for the selected date range (up to 30 days).
+- Hourly activity is tracked from the first run of this version; older usage has no hour-level history.
 - Saves are detected only in your project folders, while DevTrack runs or at its next start.
 - Line counts include pasted and pulled code.
 - Topic spotting is simple pattern matching. It shows exposure, not skill.
-
-## 🗺️ Roadmap
-
-- [ ] Hourly activity chart
 
 ---
 

@@ -1,7 +1,7 @@
 """DevTrack: offline app, file and Java progress tracker for Windows. Standard library only."""
 import ctypes, csv, html, io, json, os, re, secrets, sqlite3, subprocess, sys, threading, time, traceback, webbrowser
 from ctypes import wintypes as W
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
@@ -44,6 +44,7 @@ def q(sql, args=()):
     finally: c.close()
 
 q("CREATE TABLE IF NOT EXISTS usage(day,app,project,file,secs, PRIMARY KEY(day,app,project,file))")
+q("CREATE TABLE IF NOT EXISTS hourly_usage(day,hour,secs, PRIMARY KEY(day,hour))")
 q("CREATE TABLE IF NOT EXISTS edits(day,path,saves,lines, PRIMARY KEY(day,path))")
 
 q("PRAGMA journal_mode=WAL")
@@ -109,8 +110,11 @@ def track():
             w = active_window()
             if conf["paused"] or not w or w[0] in conf["ignore_apps"] or idle_seconds() > conf["idle_minutes"] * 60: continue
             project, file = parse(*w)
+            local = datetime.now()
             q("INSERT INTO usage VALUES(?,?,?,?,?) ON CONFLICT DO UPDATE SET secs=secs+excluded.secs",
-              (str(date.today()), w[0], project, file, dt))
+              (str(local.date()), w[0], project, file, dt))
+            q("INSERT INTO hourly_usage VALUES(?,?,?) ON CONFLICT DO UPDATE SET secs=secs+excluded.secs",
+              (str(local.date()), local.hour, dt))
         except Exception: log_error()
 
 TOPICS = {
@@ -181,6 +185,17 @@ def table(title, rows):
     body = "".join(f"<tr><td>{html.escape(str(n))}<i style='width:{s/top*100:.0f}%'></i></td><td>{fmt(s)}</td></tr>" for n, s in rows)
     return f"<section><h2>{title}</h2><table>{body or '<tr><td>Nothing tracked yet</td></tr>'}</table></section>"
 
+def hourly_chart(rows):
+    hours = dict(rows)
+    peak = max(hours.values(), default=0)
+    bars = "".join(
+        f"<div class=hour title='{hour:02}:00 · {fmt(hours.get(hour, 0))}' "
+        f"aria-label='{hour:02}:00, {fmt(hours.get(hour, 0))}'>"
+        f"<i style='height:{round(hours.get(hour, 0) / peak * 100) if peak else 0}%'></i>"
+        f"<small>{hour:02}</small></div>"
+        for hour in range(24))
+    return f"<div class=hourly>{bars}</div>"
+
 def button(action, label):
     return f"<form method=post action={action}><input type=hidden name=token value={TOKEN}><button>{label}</button></form>"
 
@@ -205,6 +220,7 @@ def page(days):
     since = str(date.today() - timedelta(days - 1))
     top = lambda col: q(f"SELECT {col}, SUM(secs) s FROM usage WHERE day>=? AND {col}!='' GROUP BY 1 ORDER BY s DESC LIMIT 15", (since,))
     total = q("SELECT COALESCE(SUM(secs),0) FROM usage WHERE day>=?", (since,))[0][0]
+    hourly = q("SELECT hour, SUM(secs) FROM hourly_usage WHERE day>=? GROUP BY hour", (since,))
     java = dict(q("SELECT day, SUM(secs) FROM usage WHERE lower(file) LIKE '%.java' GROUP BY day"))
     goal = conf["java_goal_minutes"] * 60
     d, streak = date.today(), 0
@@ -228,10 +244,15 @@ def page(days):
 h1{{font-size:44px;margin:16px 0 4px;color:#ff8a3d}}h2{{font-size:17px;margin-top:28px}}table{{width:100%;border-collapse:collapse}}
 td{{padding:6px 0;border-bottom:1px solid #1e293b;overflow-wrap:anywhere}}td+td{{text-align:right;white-space:nowrap;padding-left:12px}}i{{display:block;height:4px;background:#ff8a3d}}
 .heat{{display:grid;grid-template-columns:repeat(14,1fr);gap:4px;margin-top:16px}}b{{text-align:center;padding:8px 0;border-radius:4px;background:#1e293b;font-weight:400}}
+.hourly{{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:3px;height:110px;align-items:end;margin:12px 0}}
+.hour{{height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-width:0}}
+.hour i{{display:block;width:100%;max-width:22px;background:#ff8a3d;border-radius:3px 3px 0 0}}
+.hour small{{font-size:9px;color:#94a3b8;margin-top:4px}}
 textarea{{width:100%;box-sizing:border-box}}textarea,input,button{{background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:6px;padding:6px 10px;font:inherit;margin:4px 0}}summary{{cursor:pointer;margin-top:28px}}
 .l1{{background:#7c2d12}}.l2{{background:#c2410c}}.l3{{background:#ff8a3d;color:#1c0d02}}</style>
 <p>{html.escape(warning)}</p>{button("/pause", "Resume tracking" if conf["paused"] else "Pause tracking")}<p>{"Tracking is paused." if conf["paused"] else ""}</p><nav>{nav}<a href=/export.csv>Export CSV</a></nav><h1>{fmt(jt)} of Java</h1>
 <p>{fmt(total)} total screen time. Java streak: {streak} days (goal {conf["java_goal_minutes"]} min a day).</p><div class=heat>{heat}</div>
+<section><h2>Hourly activity</h2><p>Screen time by local hour for this period. Hourly history starts when this version runs.</p>{hourly_chart(hourly)}</section>
 {table("Apps", top("app"))}{table("Projects", top("project"))}{table("Files", q("SELECT file||'  in '||app, SUM(secs) s FROM usage WHERE day>=? AND file!='' GROUP BY file,app ORDER BY s DESC LIMIT 25",(since,)))}
 <section><h2>Git commits</h2><p>{commit_count} local commits in this period.</p><table>{commit_html or '<tr><td>No recent commits found in watched folders</td></tr>'}</table></section>
 <section><h2>Files saved in watched folders</h2><table>{saved or '<tr><td>No saves seen yet</td></tr>'}</table></section>{extras(since, java)}
